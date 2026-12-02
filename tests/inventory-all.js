@@ -198,3 +198,12 @@ function run() {
   expect(recorded && files[index].indexOf(first + "\tfirst.pdf\t") >= 0, "Direct PDF redirect missing from metadata");
   return "[PASS] Dynamic catalogue inventory, partial failures and metadata-only retrieval";
 }
+
+if (typeof WScript !== "undefined") {
+  try {
+    WScript.Echo(run());
+  } catch (error) {
+    WScript.Echo("[FAIL] " + error.message);
+    WScript.Quit(1);
+  }
+}

@@ -1,12 +1,5 @@
+<?xml version="1.0"?>
 <job id="inventory-all">
-  <script language="JScript" src="../scripts/docs-index.js"/>
-  <script language="JScript" src="inventory-all.js"/>
-  <script language="JScript"><![CDATA[
-    try { WScript.Echo(run()); }
-    catch (error) {
-      WScript.Echo("[FAIL] " + error.message);
-      WScript.Quit(1);
-    }
-    WScript.Quit(0);
-  ]]></script>
+  <script language="JScript" src="../scripts/docs-index.js"></script>
+  <script language="JScript" src="inventory-all.js"></script>
 </job>

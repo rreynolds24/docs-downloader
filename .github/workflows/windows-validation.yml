@@ -19,6 +19,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Inventory a changing product catalogue offline
+        shell: cmd
+        run: |
+          cscript.exe //nologo tests\inventory-all.wsf
+          if errorlevel 1 exit /b 1
+          call run.bat inventory all extra
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          call run.bat download all
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          exit /b 0
+
       - name: GitHub ZIP extraction acceptance
         shell: cmd
         run: |
@@ -388,17 +399,6 @@ jobs:
           if errorlevel 1 exit /b 133
           findstr /c:"No files moved." docs-index-preview.txt >nul
           if errorlevel 1 exit /b 134
-
-      - name: Inventory a changing product catalogue offline
-        shell: cmd
-        run: |
-          cscript.exe //nologo tests\inventory-all.wsf
-          if errorlevel 1 exit /b 1
-          call run.bat inventory all extra
-          if not "%ERRORLEVEL%"=="2" exit /b 1
-          call run.bat download all
-          if not "%ERRORLEVEL%"=="2" exit /b 1
-          exit /b 0
 
       - name: Live documentation metadata index without PDF downloads
         shell: cmd
