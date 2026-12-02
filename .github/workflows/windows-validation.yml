@@ -421,6 +421,7 @@ jobs:
           mkdir update-fixture
           mkdir update-fixture\docs-downloader-main
           mkdir update-fixture\docs-downloader-main\scripts
+          for %%F in (run.sh install.sh update.sh) do copy /y %%F update-fixture\docs-downloader-main\%%F >nul
           copy /y run.bat update-fixture\docs-downloader-main\run.bat >nul
           copy /y docs-downloader.bat update-fixture\docs-downloader-main\docs-downloader.bat >nul
           copy /y solution-downloader.bat update-fixture\docs-downloader-main\solution-downloader.bat >nul
@@ -439,6 +440,7 @@ jobs:
           >> runtime\state\downloads.db echo https://docs.fortinet.com/document/fortipam/7.0/legacy^|https://example/legacy.pdf^|legacy-upgrade.pdf^|-^|legacy-upgrade.pdf
           >> runtime\state\catalogue.db echo https://docs.fortinet.com/document/fortipam/7.0/legacy^|fortipam^|legacy^|7.0^|7.0^|https://example/legacy.pdf^|legacy-upgrade.pdf^|-^|-^|deadbeef^|first^|last^|legacy-upgrade.pdf^|CURRENT^|https://docs.fortinet.com/product/fortipam/7.0
           >> runtime\state\sources.db echo https://docs.fortinet.com/sdwan/8.0^|https://docs.fortinet.com/document/fortipam/7.0/legacy^|https://example/legacy.pdf^|deadbeef^|first^|last^|legacy-upgrade.pdf
+          > run.sh echo simulated-stale-launcher
           > solution-downloader.bat echo @echo off
           >> solution-downloader.bat echo :doctor
           >> solution-downloader.bat echo exit /b 0
@@ -451,6 +453,8 @@ jobs:
           if errorlevel 1 exit /b 77
           findstr /x /c:":lookup_duplicate_remote" solution-downloader.bat >nul
           if errorlevel 1 exit /b 78
+          fc /b run.sh update-fixture\docs-downloader-main\run.sh >nul
+          if errorlevel 1 exit /b 160
           findstr /x /c:"persistent-state" runtime\preserve-me.txt >nul
           if errorlevel 1 exit /b 79
           call run.bat doctor > post-update-doctor.txt

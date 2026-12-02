@@ -1,5 +1,19 @@
 # Architecture
 
+## Platform entry points
+
+| Workflow | Windows | macOS |
+| --- | --- | --- |
+| Setup and update | `install.bat`, `update.bat` | `install.sh`, `update.sh` |
+| Command dispatch and menu | `run.bat`, `docs-downloader.bat` | `run.sh` |
+| Product PDFs | `docs-downloader.bat` | `scripts/product.sh`, `scripts/pdf.sh` |
+| Solution Hubs and ordering guides | `solution-downloader.bat` | `scripts/solution.sh`, `scripts/pdf.sh` |
+| Knowledge Base | `kb-downloader.bat` | `scripts/kb.sh` |
+
+The platforms share the Fortinet HTML and sitemap parser, documentation metadata index, and corpus migration under `scripts/*.js`. Windows runs the existing standalone scripts with `cscript.exe`. On macOS, `scripts/macos.sh` passes the same source and a local Foundation I/O adapter to `osascript`. The macOS product downloader uses the shared anchor parser. The Windows product downloader retains its Batch parser.
+
+The macOS CLI serializes work on a corpus using `runtime/temp/macos.lock` and keeps each command's temporary files in a separate directory. After a forced shutdown, check the PID recorded in the lock before removing it. Copy a corpus between machines only when both downloaders are closed.
+
 ## v0.0.9 scope
 
 v0.0.9 turns the downloader into a multi-source Fortinet corpus collector while retaining the proven restricted-Windows deployment model.

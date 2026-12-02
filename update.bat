@@ -142,6 +142,22 @@ for %%F in (run.bat docs-downloader.bat solution-downloader.bat kb-downloader.ba
   )
 )
 
+rem Keep an extracted cross-platform release usable when copied to a Mac.
+for %%F in (run.sh install.sh update.sh) do (
+  if exist "!SOURCE!\%%F" (
+    copy /y "!SOURCE!\%%F" "%ROOT%\%%F" >nul
+    if errorlevel 1 (
+      call :rollback
+      exit /b 6
+    )
+    call :verify_same "!SOURCE!\%%F" "%ROOT%\%%F"
+    if errorlevel 1 (
+      call :rollback
+      exit /b 6
+    )
+  )
+)
+
 echo [INFO] Reconciling application directories...
 for %%D in (scripts docs tests .github) do (
   if exist "!SOURCE!\%%D" (

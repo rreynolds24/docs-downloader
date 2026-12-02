@@ -1,5 +1,19 @@
 # Validation
 
+## macOS
+
+Run these commands from the repository root on macOS using the system Bash. The fixture tests use temporary directories and exercise real local parsers and file operations.
+
+```bash
+./install.sh
+./run.sh selftest
+/bin/bash tests/macos-sources.sh
+/bin/bash tests/macos-migration.sh
+/bin/bash tests/macos-update.sh
+```
+
+Expect a pass message from each command. The tests cover PDF discovery and deduplication, KB change tracking, Windows-format state, ZIP repair, and rollback. The macOS CI workflow also inventories FortiPAM 7.0 and builds its metadata index from live HTML. Counts depend on the current catalogue.
+
 ## Current validated baseline
 
 The working parser baseline was established in v0.0.4 and retained in v0.0.5.

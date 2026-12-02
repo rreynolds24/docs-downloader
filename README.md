@@ -1,13 +1,27 @@
 # Fortinet Docs Downloader
 
+Discover and download Fortinet product guides, Solution Hub resources, ordering guides, and Knowledge Base articles on Windows and macOS.
+
+## Start on macOS
+
+Extract the GitHub ZIP or clone the repository. In Terminal, change to the extracted folder and run the following commands. The installer checks the tools shipped with macOS and prepares the local `runtime/` directory.
+
+```bash
+./install.sh
+./run.sh selftest
+./run.sh inventory https://docs.fortinet.com/product/fortipam/7.0
+```
+
+Use `download` in place of `inventory` to save the PDFs. Run `./run.sh` for the menu or `./run.sh --help` for all commands. The Windows examples below also work on macOS by replacing `run.bat` with `./run.sh`. If a copied folder has lost its executable bits, invoke the launchers with `/bin/bash`, for example `/bin/bash run.sh doctor`.
+
+The macOS CLI uses Apple's Bash, curl, shasum, and JavaScript for Automation. It requires no Homebrew, Node.js, or administrator access. To move a corpus, close the downloader and copy the entire `runtime/` directory, including its state files and downloads. Use `./run.sh update` for an extracted ZIP installation and your usual Git workflow for a clone.
+
+## Windows release history
+
 **0.0.20 recovery:** Restores the 0.0.18 download paths and withdraws the 0.0.19 Workspace Security adapter. The original built-in Windows Script Host use was already present in 0.0.18; this release adds no executable or script invocation. One comment-only file allows the 0.0.19 updater to accept the recovery ZIP. It is never invoked. Do not disable or exempt endpoint protection. If your organisation blocks an update or the existing Windows Script Host dependency, use its approved incident and software distribution process. Back up `runtime\` before recovery and retain existing vendor snapshots as data.
 
 
-Portable Windows-native CLI for discovering and downloading PDF documentation from the Fortinet Document Library.
-
-## Status
-
-**Current release: v0.0.15**
+### Historical Windows validation
 
 The core workflow is validated end to end on both:
 
@@ -30,7 +44,7 @@ Warnings/failures     : 0
 
 All six PDFs were also downloaded successfully.
 
-## Restricted workstation design
+## Windows restricted workstation design
 
 The supported runtime path uses only Windows inbox tooling:
 
@@ -43,7 +57,7 @@ There is no PowerShell, Git, Python, Node.js, package manager, custom executable
 
 Internet access is used only for the tool's declared function: retrieving Fortinet documentation pages and PDF attachments.
 
-## Install
+## Install on Windows
 
 Download the repository ZIP from GitHub, extract it, and run:
 
