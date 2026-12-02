@@ -112,12 +112,12 @@ function runTool(args, host) {
     return uniq(links);
   }
   function isMetadataPage(url) {
-    if (url.indexOf(origin + "/") !== 0 || /[\s\x00-\x1f\x7f"<>\\|]/.test(url)) return false;
+    if (url.substring(0, origin.length + 1).toLowerCase() !== origin + "/" || /[\s\x00-\x1f\x7f"<>\\|]/.test(url)) return false;
     var path = url.substring(origin.length).split(/[?#]/)[0];
     // Version identifiers can contain dots. Reader slugs and chapter IDs are
     // path components, not file attachments.
     return /^\/products\/?$/.test(path) ||
-      /^\/product\/[\w-]+(?:\/[\w-]+(?:\.\d[\w-]*)*(?:\.[a-z])?)?\/?$/.test(path) ||
+      /^\/product\/[\w-]+(?:\/(?:[\w-]+|\d+(?:\.\d[\w-]*)+(?:\.[a-z])?))?\/?$/.test(path) ||
       /^\/document\/[\w-]+\/[\w-]+(?:\.\d[\w-]*)*(?:\.[a-z])?\/(?:[\w-]+\/)*[\w-]+(?:\.html?)?\/?$/i.test(path);
   }
   function redirectTarget(from, location) {

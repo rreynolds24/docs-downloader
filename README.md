@@ -34,7 +34,7 @@ Three UTF-8 files in `runtime/state/` let you inspect the results:
 | `product-documents.tsv` | The current scan's product-to-document links, titles, and PDF addresses. Documents without a PDF have an empty PDF field. |
 | `docs-index.db` | The cumulative document metadata index used by `docs status` and `docs reconcile --preview`. Earlier entries survive temporary failures. |
 
-Progress is saved after each product. `PENDING` marks products still to visit. `NO_DOCUMENT_LINKS` identifies a recognized product page with no supported document links. `PARTIAL` or `FAILED` identifies incomplete coverage, and `UNRESOLVED` preserves a document link whose reader could not be indexed. An incomplete run returns exit code 3. Rerun the same command to refresh the reports against the current catalogue.
+Progress is saved after each product. `PENDING` marks products still to visit. `NO_DOCUMENT_LINKS` identifies a recognized product page with no supported document links. `PARTIAL` or `FAILED` identifies incomplete coverage, and `UNRESOLVED` preserves a document link whose reader could not be indexed. An incomplete run returns exit code 3. Rerun the same command to refresh the reports against the current catalogue. If Windows reports an index workspace left by an interrupted scan, confirm the earlier indexer has exited before removing `runtime/temp/docs-index-work/`.
 
 The inventory covers the documents exposed by each product's landing page. Historical branches accessible only through separate version tabs are outside its scope. PDF downloads still use the individual product URL.
 
