@@ -117,8 +117,8 @@ function runTool(args, host) {
     // Version identifiers can contain dots. Reader slugs and chapter IDs are
     // path components, not file attachments.
     return /^\/products\/?$/.test(path) ||
-      /^\/product\/[\w-]+(?:\/[\w-]+(?:\.\d[\w-]*)*)?\/?$/.test(path) ||
-      /^\/document\/[\w-]+\/[\w-]+(?:\.\d[\w-]*)*\/(?:[\w-]+\/)*[\w-]+(?:\.html?)?\/?$/i.test(path);
+      /^\/product\/[\w-]+(?:\/[\w-]+(?:\.\d[\w-]*)*(?:\.[a-z])?)?\/?$/.test(path) ||
+      /^\/document\/[\w-]+\/[\w-]+(?:\.\d[\w-]*)*(?:\.[a-z])?\/(?:[\w-]+\/)*[\w-]+(?:\.html?)?\/?$/i.test(path);
   }
   function redirectTarget(from, location) {
     if (!location || /[\s\x00-\x1f\x7f"<>\\|]/.test(location)) throw Error("Invalid redirect from " + from);
