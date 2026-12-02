@@ -1,0 +1,45 @@
+name: macOS validation
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-cli:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the native launchers and shared parsers
+        run: |
+          ./install.sh
+          ./run.sh doctor
+          ./run.sh selftest
+          ./run.sh docs status
+          ./run.sh docs reconcile --preview
+          /bin/bash tests/macos-sources.sh
+      - name: Inventory a changing product catalogue offline
+        run: |
+          cat scripts/docs-index.js tests/inventory-all.js | /usr/bin/osascript -l JavaScript -
+          result=0
+          ./run.sh inventory all extra || result=$?
+          test "$result" -eq 2
+          result=0
+          ./run.sh download all || result=$?
+          test "$result" -eq 2
+      - name: Verify ZIP updates, corpus migration and rollback
+        run: |
+          /bin/bash tests/macos-update.sh
+          /bin/bash tests/macos-migration.sh
+      - name: Inventory live product PDFs and index document metadata
+        run: |
+          ./run.sh inventory https://docs.fortinet.com/product/fortipam/7.0
+          ./run.sh docs products | grep -x fortipam
+          ./run.sh docs index fortipam
+          ./run.sh docs status
+          test -s runtime/state/docs-index.db
+          test -z "$(find runtime/downloads -type f -print -quit)"

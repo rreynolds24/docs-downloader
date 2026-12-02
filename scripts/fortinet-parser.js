@@ -1,4 +1,4 @@
-// Fortinet Docs Downloader native Windows Script Host parser.
+// Shared Fortinet HTML and sitemap parser. The Windows CLI uses cscript directly.
 // Usage:
 //   cscript //nologo scripts\fortinet-parser.js solution <html> <out>
 //   cscript //nologo scripts\fortinet-parser.js hubs <html> <out>
@@ -8,32 +8,16 @@
 //   cscript //nologo scripts\fortinet-parser.js sitemap <xml> <out> <category-path>
 //   cscript //nologo scripts\fortinet-parser.js kb-categories <html> <out>
 
-(function () {
-  var args = WScript.Arguments;
+function runTool(args, host) {
   if (args.length < 3) {
-    WScript.Echo("Usage: fortinet-parser.js <mode> <input> <output> [filter]");
-    WScript.Quit(2);
+    host.echo("Usage: fortinet-parser.js <mode> <input> <output> [filter]");
+    return 2;
   }
 
-  var mode = String(args.Item(0)).toLowerCase();
-  var input = args.Item(1);
-  var output = args.Item(2);
-  var filter = args.length > 3 ? String(args.Item(3)).toLowerCase() : "";
-
-  function readAll(path) {
-    var fso = new ActiveXObject("Scripting.FileSystemObject");
-    var f = fso.OpenTextFile(path, 1, false, -2);
-    var s = f.ReadAll();
-    f.Close();
-    return s;
-  }
-
-  function writeLines(path, lines) {
-    var fso = new ActiveXObject("Scripting.FileSystemObject");
-    var f = fso.CreateTextFile(path, true, false);
-    for (var i = 0; i < lines.length; i++) f.WriteLine(lines[i]);
-    f.Close();
-  }
+  var mode = String(args[0]).toLowerCase();
+  var input = args[1];
+  var output = args[2];
+  var filter = args.length > 3 ? String(args[3]).toLowerCase() : "";
 
   function decode(s) {
     return String(s)
@@ -51,27 +35,27 @@
     }
   }
 
-  var s = readAll(input);
+  var s = host.read(input);
   var out = [];
   var seen = {};
   var m, re;
 
-  if (mode === "solution") {
+  if (mode === "solution" || mode === "product") {
     re = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/ig;
     while ((m = re.exec(s)) !== null) {
       var href = decode(m[1]);
       var lower = href.toLowerCase();
 
       if (lower.indexOf("/document/") === 0) {
-        uniqPush(out, seen, "DOC|https://docs.fortinet.com" + href);
+        uniqPush(out, seen, (mode === "product" ? "" : "DOC|") + "https://docs.fortinet.com" + href);
       } else if (lower.indexOf("https://docs.fortinet.com/document/") === 0) {
-        uniqPush(out, seen, "DOC|" + href);
-      } else if (
+        uniqPush(out, seen, (mode === "product" ? "" : "DOC|") + href);
+      } else if (mode === "solution" &&
         lower.indexOf("https://www.fortinet.com/") === 0 &&
         lower.indexOf(".pdf") > 0
       ) {
         uniqPush(out, seen, "PDF|" + href);
-      } else if (
+      } else if (mode === "solution" &&
         lower.indexOf("https://fortinetweb.s3.amazonaws.com/") === 0 &&
         lower.indexOf(".pdf") > 0
       ) {
@@ -160,10 +144,31 @@
       }
     }
   } else {
-    WScript.Echo("Unknown mode: " + mode);
-    WScript.Quit(2);
+    host.echo("Unknown mode: " + mode);
+    return 2;
   }
 
-  writeLines(output, out);
-  WScript.Quit(out.length > 0 ? 0 : 1);
-})();
+  host.writeLines(output, out);
+  return out.length > 0 ? 0 : 1;
+}
+
+// Preserve the standalone cscript entry point used by existing installations.
+if (typeof WScript !== "undefined") {
+  var args = [];
+  for (var i = 0; i < WScript.Arguments.length; i++) args.push(WScript.Arguments.Item(i));
+  var fso = new ActiveXObject("Scripting.FileSystemObject");
+  WScript.Quit(runTool(args, {
+    echo: function (text) { WScript.Echo(text); },
+    read: function (path) {
+      var file = fso.OpenTextFile(path, 1, false, -2);
+      var text = file.ReadAll();
+      file.Close();
+      return text;
+    },
+    writeLines: function (path, lines) {
+      var file = fso.CreateTextFile(path, true, false);
+      for (var i = 0; i < lines.length; i++) file.WriteLine(lines[i]);
+      file.Close();
+    }
+  }));
+}

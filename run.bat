@@ -18,7 +18,7 @@ if /i "%~1"=="docs" (
     exit /b 1
   )
   cscript.exe //nologo "%~dp0scripts\docs-index.js" "%~2" "%~dp0runtime" "%~3"
-  exit /b %errorlevel%
+  exit /b !errorlevel!
 )
 
 if /i "%~1"=="ordering-guides" (

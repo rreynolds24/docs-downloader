@@ -1,1 +1,3 @@
-*.bat -text
+*.bat -text whitespace=trailing-space,space-before-tab,cr-at-eol
+VERSION -text whitespace=trailing-space,space-before-tab,cr-at-eol
+*.sh text eol=lf

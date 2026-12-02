@@ -1,16 +1,16 @@
 // Fortinet Docs Downloader corpus layout migration.
-// Windows Script Host only; no PowerShell/Python dependency.
+// Shared migration rules for Windows Script Host and macOS JXA.
 // Usage: cscript //nologo scripts\corpus-layout.js migrate <runtime-dir>
 
-(function () {
-  var args = WScript.Arguments;
-  if (args.length < 2 || String(args.Item(0)).toLowerCase() !== "migrate") {
-    WScript.Echo("Usage: corpus-layout.js migrate <runtime-dir>");
-    WScript.Quit(2);
+function runTool(args, host) {
+  function echo(text) { if (host) host.echo(text); else WScript.Echo(text); }
+  if (args.length < 2 || String(args[0]).toLowerCase() !== "migrate") {
+    echo("Usage: corpus-layout.js migrate <runtime-dir>");
+    return 2;
   }
 
-  var fso = new ActiveXObject("Scripting.FileSystemObject");
-  var runtime = fso.GetAbsolutePathName(args.Item(1));
+  var fso = host ? host.fs : new ActiveXObject("Scripting.FileSystemObject");
+  var runtime = fso.GetAbsolutePathName(args[1]);
   var downloads = fso.BuildPath(runtime, "downloads");
   var state = fso.BuildPath(runtime, "state");
   var catalogue = fso.BuildPath(state, "catalogue.db");
@@ -29,6 +29,7 @@
   function readLines(path) {
     var out = [];
     if (!fso.FileExists(path)) return out;
+    if (host) return host.readLines(path);
     var h = fso.OpenTextFile(path, 1, false, -2);
     while (!h.AtEndOfStream) out.push(h.ReadLine());
     h.Close();
@@ -36,6 +37,7 @@
   }
 
   function writeLines(path, lines) {
+    if (host) return host.write(path, lines.length ? lines.join("\r\n") + "\r\n" : "");
     var h = fso.CreateTextFile(path, true, false);
     for (var i = 0; i < lines.length; i++) h.WriteLine(lines[i]);
     h.Close();
@@ -95,10 +97,9 @@
   ensureDir(state);
   ensureDir(work);
   if (fso.FolderExists(txn)) {
-    WScript.Echo("[FAIL] Prior transaction directory remains; manual recovery required: " + txn);
-    WScript.Quit(7);
+    echo("[FAIL] Prior transaction directory remains; manual recovery required: " + txn);
+    return 7;
   }
-  ensureDir(txn);
 
   var rows = readLines(catalogue);
   var choices = {};
@@ -152,13 +153,13 @@
         mappingCount++;
         continue;
       }
-      WScript.Echo("[WARN] Catalogue file is not present locally; leaving reference unchanged: " + oldRel);
+      echo("[WARN] Catalogue file is not present locally; leaving reference unchanged: " + oldRel);
       continue;
     }
 
-    if (fso.FileExists(dst) && src.toLowerCase() !== dst.toLowerCase()) {
-      WScript.Echo("[FAIL] Migration destination already exists: " + newRel);
-      WScript.Quit(5);
+    if ((fso.FileExists(dst) || fso.FolderExists(dst)) && src.toLowerCase() !== dst.toLowerCase()) {
+      echo("[FAIL] Migration destination already exists: " + newRel);
+      return 5;
     }
 
     mapping[key] = newRel;
@@ -168,102 +169,133 @@
 
 
   // Migrate every remaining root PDF even when it has no eligible catalogue row.
-  var rootFiles = new Enumerator(fso.GetFolder(downloads).Files);
+  var names = [];
+  if (host) {
+    names = host.files(downloads);
+  } else {
+    var rootFiles = new Enumerator(fso.GetFolder(downloads).Files);
+    for (; !rootFiles.atEnd(); rootFiles.moveNext()) names.push(rootFiles.item().Name);
+  }
   var unclassified = 0;
-  for (; !rootFiles.atEnd(); rootFiles.moveNext()) {
-    var rootFile = rootFiles.item();
-    if (!/\.pdf$/i.test(rootFile.Name)) continue;
-    var rootKey = rootFile.Name.toLowerCase();
+  var rootNames = {};
+  for (var fi = 0; fi < names.length; fi++) {
+    var name = names[fi];
+    if (!/\.pdf$/i.test(name)) continue;
+    var rootKey = name.toLowerCase();
+    // Windows tracking keys are case-insensitive, even on a case-sensitive Mac volume.
+    if (Object.prototype.hasOwnProperty.call(rootNames, rootKey)) {
+      echo("[FAIL] Case-insensitive filename collision: " + rootNames[rootKey] + " and " + name);
+      return 5;
+    }
+    rootNames[rootKey] = name;
     if (mapping[rootKey]) continue;
-    var dstRel = hints[rootKey] || ("unclassified\\" + rootFile.Name);
+    var dstRel = hints[rootKey] || ("unclassified\\" + name);
     var dstPath = fso.BuildPath(downloads, dstRel);
-    if (fso.FileExists(dstPath)) {
-      WScript.Echo("[FAIL] Existing destination collision: " + dstRel);
-      WScript.Quit(5);
+    if (fso.FileExists(dstPath) || fso.FolderExists(dstPath)) {
+      echo("[FAIL] Existing destination collision: " + dstRel);
+      return 5;
     }
     if (!hints[rootKey]) unclassified++;
     mapping[rootKey] = dstRel;
     mappingCount++;
-    planned.push({ oldRel: rootFile.Name, newRel: dstRel, src: rootFile.Path, dst: dstPath });
+    planned.push({ oldRel: name, newRel: dstRel, src: fso.BuildPath(downloads, name), dst: dstPath });
   }
 
-  function rewrite(path, fieldIndex, tempName) {
-    var input = readLines(path);
-    var output = [];
-    for (var n = 0; n < input.length; n++) {
-      var line = input[n];
-      if (!line) { output.push(line); continue; }
-      var f = line.split("|");
-      if (f.length > fieldIndex) {
-        var current = normRel(f[fieldIndex]);
-        var mapped = mapping[current.toLowerCase()];
-        if (mapped) f[fieldIndex] = mapped;
-      }
-      output.push(f.join("|"));
-    }
-    var tempPath = fso.BuildPath(txn, tempName);
-    writeLines(tempPath, output);
-    return tempPath;
-  }
-
-  var catNew = rewrite(catalogue, 12, "catalogue.db.new");
-  var manNew = rewrite(manifest, 4, "downloads.db.new");
-  var srcNew = rewrite(sources, 6, "sources.db.new");
+  // Acquire the transaction directory only after planning succeeds. CreateFolder
+  // fails if another process claimed it while we were inspecting the corpus.
+  fso.CreateFolder(txn);
+  var replacements = [];
   var moved = [];
 
+  function replacement(path, name) {
+    var file = { live: path, fresh: fso.BuildPath(txn, name + ".new"),
+      backup: fso.BuildPath(txn, name + ".bak"), saved: false, installed: false };
+    replacements.push(file);
+    return file;
+  }
+
+  function rewrite(path, fieldIndex, name) {
+    var input = readLines(path);
+    var changed = !fso.FileExists(path);
+    for (var n = 0; n < input.length; n++) {
+      var fields = input[n].split("|");
+      if (fields.length <= fieldIndex) continue;
+      var key = normRel(fields[fieldIndex]).toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(mapping, key)) continue;
+      fields[fieldIndex] = mapping[key];
+      input[n] = fields.join("|");
+      changed = true;
+    }
+    // An already migrated database keeps its original bytes and line endings.
+    if (changed) writeLines(replacement(path, name).fresh, input);
+  }
+
   try {
+    rewrite(catalogue, 12, "catalogue.db");
+    rewrite(manifest, 4, "downloads.db");
+    rewrite(sources, 6, "sources.db");
+    var marker = replacement(fso.BuildPath(state, "corpus-layout-v2.ok"), "corpus-layout-v2.ok");
+    writeLines(marker.fresh, ["layout=2", "moved=" + planned.length, "updated_references=" + mappingCount]);
+
     for (var p = 0; p < planned.length; p++) {
       ensureDir(fso.GetParentFolderName(planned[p].dst));
       fso.MoveFile(planned[p].src, planned[p].dst);
       moved.push(planned[p]);
     }
 
-    var dbs = [
-      { live: catalogue, fresh: catNew, backup: fso.BuildPath(txn, "catalogue.db.bak") },
-      { live: manifest, fresh: manNew, backup: fso.BuildPath(txn, "downloads.db.bak") },
-      { live: sources, fresh: srcNew, backup: fso.BuildPath(txn, "sources.db.bak") }
-    ];
-
-    for (var d = 0; d < dbs.length; d++) {
-      if (fso.FileExists(dbs[d].live)) fso.CopyFile(dbs[d].live, dbs[d].backup, true);
-      fso.CopyFile(dbs[d].fresh, dbs[d].live, true);
+    for (var d = 0; d < replacements.length; d++) {
+      var file = replacements[d];
+      if (fso.FolderExists(file.live)) throw Error("Expected a state file: " + file.live);
+      if (fso.FileExists(file.live)) {
+        fso.MoveFile(file.live, file.backup);
+        file.saved = true;
+      }
+      fso.MoveFile(file.fresh, file.live);
+      file.installed = true;
     }
-
-    writeLines(fso.BuildPath(state, "corpus-layout-v2.ok"), [
-      "layout=2",
-      "moved=" + moved.length,
-      "updated_references=" + mappingCount
-    ]);
-
-    WScript.Echo("[PASS] Corpus layout migration complete.");
-    WScript.Echo("       Files moved          : " + moved.length);
-    WScript.Echo("       References updated   : " + mappingCount);
-    WScript.Echo("       Unclassified PDFs    : " + unclassified);
-    WScript.Echo("       Download root        : " + downloads);
-    fso.DeleteFolder(txn, true);
-    WScript.Quit(0);
   } catch (e) {
-    WScript.Echo("[FAIL] Corpus layout migration failed: " + e.message);
-
+    echo("[FAIL] Corpus layout migration failed: " + e.message);
+    var restored = true;
+    for (var q = replacements.length - 1; q >= 0; q--) {
+      var original = replacements[q];
+      try {
+        if (original.installed) fso.MoveFile(original.live, original.fresh);
+        if (original.saved) fso.MoveFile(original.backup, original.live);
+      } catch (dbError) {
+        echo("[FAIL] Could not restore " + original.live + ": " + dbError.message);
+        restored = false;
+      }
+    }
     for (var r = moved.length - 1; r >= 0; r--) {
       try {
-        if (fso.FileExists(moved[r].dst) && !fso.FileExists(moved[r].src)) {
-          ensureDir(fso.GetParentFolderName(moved[r].src));
-          fso.MoveFile(moved[r].dst, moved[r].src);
-        }
-      } catch (ignoreMove) {}
+        fso.MoveFile(moved[r].dst, moved[r].src);
+      } catch (moveError) {
+        echo("[FAIL] Could not restore " + moved[r].src + ": " + moveError.message);
+        restored = false;
+      }
     }
-
-    var restore = [
-      { live: catalogue, backup: fso.BuildPath(txn, "catalogue.db.bak") },
-      { live: manifest, backup: fso.BuildPath(txn, "downloads.db.bak") },
-      { live: sources, backup: fso.BuildPath(txn, "sources.db.bak") }
-    ];
-    for (var q = 0; q < restore.length; q++) {
-      try {
-        if (fso.FileExists(restore[q].backup)) fso.CopyFile(restore[q].backup, restore[q].live, true);
-      } catch (ignoreDb) {}
-    }
-    WScript.Quit(6);
+    if (restored) fso.DeleteFolder(txn, true);
+    else echo("[FAIL] Recovery files are in " + txn);
+    return 6;
   }
-})();
+
+  // A cleanup error after commit must never trigger a rollback from partially
+  // removed backups. Leave the transaction guard in place for inspection.
+  try {
+    fso.DeleteFolder(txn, true);
+  } catch (cleanupError) {
+    echo("[WARN] Migration committed. Check the transaction directory: " + txn);
+  }
+  echo("[PASS] Corpus layout migration complete.");
+  echo("       Files moved          : " + moved.length);
+  echo("       References updated   : " + mappingCount);
+  echo("       Unclassified PDFs    : " + unclassified);
+  echo("       Download root        : " + downloads);
+  return 0;
+}
+
+if (typeof WScript !== "undefined") {
+  var args = [];
+  for (var i = 0; i < WScript.Arguments.length; i++) args.push(WScript.Arguments.Item(i));
+  WScript.Quit(runTool(args, null));
+}

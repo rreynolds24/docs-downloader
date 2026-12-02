@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      full_inventory:
+        description: Run the full live product inventory and retain its reports
+        type: boolean
+        default: false
 
 jobs:
   validate:
@@ -13,6 +18,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Inventory a changing product catalogue offline
+        shell: cmd
+        run: |
+          cscript.exe //nologo tests\inventory-all.wsf
+          if errorlevel 1 exit /b 1
+          call run.bat inventory all extra
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          call run.bat download all
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          exit /b 0
 
       - name: GitHub ZIP extraction acceptance
         shell: cmd
@@ -79,7 +95,7 @@ jobs:
           set "RC=%ERRORLEVEL%"
           type upgrade-recovery.txt
           if not "%RC%"=="0" exit /b %RC%
-          findstr /x /c:"0.0.20" VERSION >nul
+          fc /b "%GITHUB_WORKSPACE%\VERSION" VERSION >nul
           if errorlevel 1 exit /b 155
           fc /b expected-pdf.bin runtime\downloads\products\fortipam\7.0\recovery-test.pdf >nul
           if errorlevel 1 exit /b 156
@@ -387,6 +403,12 @@ jobs:
       - name: Live documentation metadata index without PDF downloads
         shell: cmd
         run: |
+          cscript.exe //nologo tests\windows-index-utf8.js seed runtime
+          if errorlevel 1 exit /b 1
+          call run.bat docs reconcile --preview > unicode-preview.txt
+          if errorlevel 1 exit /b 1
+          findstr /c:"Unique filename candidates: 1;" unicode-preview.txt >nul
+          if errorlevel 1 exit /b 1
           call run.bat docs index fortipam > docs-index-live.txt
           set RC=%ERRORLEVEL%
           type docs-index-live.txt
@@ -396,6 +418,8 @@ jobs:
           if not exist runtime\state\docs-index.db exit /b 136
           call run.bat docs status > docs-index-live-status.txt
           if errorlevel 1 exit /b 137
+          cscript.exe //nologo tests\windows-index-utf8.js verify runtime
+          if errorlevel 1 exit /b 1
 
       - name: Schannel TLS revocation policy regression
         shell: cmd
@@ -408,7 +432,7 @@ jobs:
           if errorlevel 1 exit /b 140
           findstr /c:"curl.exe --ssl-revoke-best-effort" update.bat >nul
           if errorlevel 1 exit /b 141
-          findstr /c:"curl.exe --ssl-revoke-best-effort" scripts\docs-index.js >nul
+          findstr /c:"curl.exe --disable --ssl-revoke-best-effort" scripts\docs-index.js >nul
           if errorlevel 1 exit /b 142
           findstr /i /c:"curl.exe -k " docs-downloader.bat solution-downloader.bat kb-downloader.bat update.bat scripts\docs-index.js >nul
           if not errorlevel 1 exit /b 143
@@ -421,6 +445,7 @@ jobs:
           mkdir update-fixture
           mkdir update-fixture\docs-downloader-main
           mkdir update-fixture\docs-downloader-main\scripts
+          for %%F in (run.sh install.sh update.sh) do copy /y %%F update-fixture\docs-downloader-main\%%F >nul
           copy /y run.bat update-fixture\docs-downloader-main\run.bat >nul
           copy /y docs-downloader.bat update-fixture\docs-downloader-main\docs-downloader.bat >nul
           copy /y solution-downloader.bat update-fixture\docs-downloader-main\solution-downloader.bat >nul
@@ -439,23 +464,56 @@ jobs:
           >> runtime\state\downloads.db echo https://docs.fortinet.com/document/fortipam/7.0/legacy^|https://example/legacy.pdf^|legacy-upgrade.pdf^|-^|legacy-upgrade.pdf
           >> runtime\state\catalogue.db echo https://docs.fortinet.com/document/fortipam/7.0/legacy^|fortipam^|legacy^|7.0^|7.0^|https://example/legacy.pdf^|legacy-upgrade.pdf^|-^|-^|deadbeef^|first^|last^|legacy-upgrade.pdf^|CURRENT^|https://docs.fortinet.com/product/fortipam/7.0
           >> runtime\state\sources.db echo https://docs.fortinet.com/sdwan/8.0^|https://docs.fortinet.com/document/fortipam/7.0/legacy^|https://example/legacy.pdf^|deadbeef^|first^|last^|legacy-upgrade.pdf
+          > run.sh echo simulated-stale-launcher
           > solution-downloader.bat echo @echo off
           >> solution-downloader.bat echo :doctor
           >> solution-downloader.bat echo exit /b 0
           set "DOCS_DOWNLOADER_UPDATE_URL=file:///%CD:\=/%/update-fixture.zip"
           call run.bat update
           if errorlevel 1 exit /b %errorlevel%
-          findstr /x /c:"0.0.20" VERSION >nul
+          fc /b update-fixture\docs-downloader-main\VERSION VERSION >nul
           if errorlevel 1 exit /b 76
           findstr /x /c:":hubs" solution-downloader.bat >nul
           if errorlevel 1 exit /b 77
           findstr /x /c:":lookup_duplicate_remote" solution-downloader.bat >nul
           if errorlevel 1 exit /b 78
+          fc /b run.sh update-fixture\docs-downloader-main\run.sh >nul
+          if errorlevel 1 exit /b 160
           findstr /x /c:"persistent-state" runtime\preserve-me.txt >nul
           if errorlevel 1 exit /b 79
           call run.bat doctor > post-update-doctor.txt
           set RC=%ERRORLEVEL%
           type post-update-doctor.txt
           if not "%RC%"=="0" exit /b %RC%
-          findstr /c:"v0.0.20" post-update-doctor.txt >nul
+          set /p EXPECTED_VERSION=<update-fixture\docs-downloader-main\VERSION
+          findstr /l /c:"v%EXPECTED_VERSION% " post-update-doctor.txt >nul
           if errorlevel 1 exit /b 85
+
+  full-product-inventory:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_inventory
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory the live catalogue with the Windows launcher
+        shell: cmd
+        run: |
+          call run.bat inventory all > inventory.log
+          set "RC=%ERRORLEVEL%"
+          type inventory.log
+          if not "%RC%"=="0" if not "%RC%"=="3" exit /b 1
+          findstr /b /c:"Products accounted for:" inventory.log >nul || exit /b 1
+          if not exist runtime\state\product-inventory.tsv exit /b 1
+          if not exist runtime\state\product-documents.tsv exit /b 1
+          if not exist runtime\state\docs-index.db exit /b 1
+          findstr /c:"PENDING" runtime\state\product-inventory.tsv >nul && exit /b 1
+          dir /s /b runtime\downloads\*.pdf 2>nul | findstr . >nul && exit /b 1
+          exit /b 0
+      - name: Retain the catalogue and document reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: product-inventory
+          path: |
+            runtime/state/product-inventory.tsv
+            runtime/state/product-documents.tsv
+          if-no-files-found: error
