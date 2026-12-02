@@ -14,6 +14,12 @@ Run these commands from the repository root on macOS using the system Bash. The 
 
 Expect a pass message from each command. The tests cover PDF discovery and deduplication, KB change tracking, Windows-format state, ZIP repair, and rollback. The macOS CI workflow also inventories FortiPAM 7.0 and builds its metadata index from live HTML. Counts depend on the current catalogue.
 
+## Catalogue-wide inventory
+
+Run the offline catalogue fixture on Windows with `cscript //nologo tests\inventory-all.wsf`. On macOS, run `cat scripts/docs-index.js tests/inventory-all.js | /usr/bin/osascript -l JavaScript -`. Both exercise the shared indexer against a changing catalogue, including duplicate links, documents without PDFs, and failures followed by successful products. The fixture rejects unexpected network requests.
+
+To verify a live run, use `run.bat inventory all` or `./run.sh inventory all` and inspect `runtime/state/product-inventory.tsv`. Every discovered product should have a final status. PDF addresses and unresolved reader URLs appear in `product-documents.tsv`.
+
 ## Current validated baseline
 
 The working parser baseline was established in v0.0.4 and retained in v0.0.5.

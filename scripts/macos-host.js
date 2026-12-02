@@ -41,15 +41,17 @@ function run(args) {
     return ObjC.unwrap(value);
   }
 
-  function fetch(url, output) {
+  function startFetch(url, output) {
     var task = $.NSTask.alloc.init;
     task.launchPath = "/usr/bin/curl";
-    task.arguments = ["--disable", "--globoff", "--fail", "--silent", "--show-error", "--location",
-      "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15",
+    task.arguments = ["--disable", "--globoff", "--fail", "--silent", "--show-error",
+      "--proto", "=https", "--dump-header", output + ".headers", "--connect-timeout", "15",
       "--max-time", "60", "--output", output, "--", url];
     task.launch;
-    task.waitUntilExit;
-    if (task.terminationStatus !== 0) throw Error("HTTPS request failed: " + url);
+    return function () {
+      task.waitUntilExit;
+      if (task.terminationStatus !== 0) throw Error("HTTPS request failed (" + task.terminationStatus + "): " + url);
+    };
   }
 
   function echo(text) {
@@ -79,8 +81,10 @@ function run(args) {
     }
   };
   try {
+    var work = $.NSProcessInfo.processInfo.environment.objectForKey("DOCS_DOWNLOADER_WORK");
     var status = runTool(args, {
-      fs: fs, read: read, write: write, echo: echo, fetch: fetch,
+      work: work.isNil() ? "" : ObjC.unwrap(work),
+      fs: fs, read: read, write: write, echo: echo, startFetch: startFetch,
       readLines: function (path) {
         var lines = read(path).split(/\r\n|\n|\r/);
         if (lines[lines.length - 1] === "") lines.pop();

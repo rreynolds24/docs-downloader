@@ -16,6 +16,28 @@ Use `download` in place of `inventory` to save the PDFs. Run `./run.sh` for the 
 
 The macOS CLI uses Apple's Bash, curl, shasum, and JavaScript for Automation. It requires no Homebrew, Node.js, or administrator access. To move a corpus, close the downloader and copy the entire `runtime/` directory, including its state files and downloads. Use `./run.sh update` for an extracted ZIP installation and your usual Git workflow for a clone.
 
+## Inventory every product in v0.0.21
+
+Run one command from the extracted application folder, or choose **6. Inventory all products** from the menu.
+
+| Windows | macOS |
+| --- | --- |
+| `run.bat inventory all` | `./run.sh inventory all` |
+
+Each run discovers the product list from the live Fortinet catalogue. It visits each product landing page and the documents linked there. Products can share a guide. The indexer fetches that reader once and records it under each product that lists it. It reads PDF addresses from reader pages and attachment listings. Inventory requires internet access and can take a while.
+
+Three UTF-8 files in `runtime/state/` let you inspect the results:
+
+| File | Contents |
+| --- | --- |
+| `product-inventory.tsv` | A row for every discovered product, with its status and counts of document links, indexed documents, PDF links, and failures. |
+| `product-documents.tsv` | The current scan's product-to-document links, titles, and PDF addresses. Documents without a PDF have an empty PDF field. |
+| `docs-index.db` | The cumulative document metadata index used by `docs status` and `docs reconcile --preview`. Earlier entries survive temporary failures. |
+
+Progress is saved after each product. `PENDING` marks products still to visit. `NO_DOCUMENT_LINKS` identifies a recognized product page with no supported document links. `PARTIAL` or `FAILED` identifies incomplete coverage, and `UNRESOLVED` preserves a document link whose reader could not be indexed. An incomplete run returns exit code 3. Rerun the same command to refresh the reports against the current catalogue.
+
+The inventory covers the documents exposed by each product's landing page. Historical branches accessible only through separate version tabs are outside its scope. PDF downloads still use the individual product URL.
+
 ## Windows release history
 
 **0.0.20 recovery:** Restores the 0.0.18 download paths and withdraws the 0.0.19 Workspace Security adapter. The original built-in Windows Script Host use was already present in 0.0.18; this release adds no executable or script invocation. One comment-only file allows the 0.0.19 updater to accept the recovery ZIP. It is never invoked. Do not disable or exempt endpoint protection. If your organisation blocks an update or the existing Windows Script Host dependency, use its approved incident and software distribution process. Back up `runtime\` before recovery and retain existing vendor snapshots as data.
@@ -192,7 +214,7 @@ SHA-256 is the authoritative local content identity. If the same bytes are expos
 
 ## Current limitations
 
-The current release processes one Fortinet product/version page at a time.
+PDF download commands process one Fortinet product/version page at a time. The all-product inventory visits the entire live product list.
 
 Not yet implemented:
 

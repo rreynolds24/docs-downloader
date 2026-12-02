@@ -8,7 +8,7 @@ run_js() {
     esac
     # osascript reads only these bundled sources. All operator input is argv.
     /bin/cat "$ROOT/scripts/$script.js" "$ROOT/scripts/macos-host.js" |
-        /usr/bin/osascript -l JavaScript - "$@"
+        DOCS_DOWNLOADER_WORK="${WORK:-}" /usr/bin/osascript -l JavaScript - "$@"
 }
 
 fetch_url() {

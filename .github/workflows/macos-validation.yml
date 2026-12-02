@@ -22,6 +22,15 @@ jobs:
           ./run.sh docs status
           ./run.sh docs reconcile --preview
           /bin/bash tests/macos-sources.sh
+      - name: Inventory a changing product catalogue offline
+        run: |
+          cat scripts/docs-index.js tests/inventory-all.js | /usr/bin/osascript -l JavaScript -
+          result=0
+          ./run.sh inventory all extra || result=$?
+          test "$result" -eq 2
+          result=0
+          ./run.sh download all || result=$?
+          test "$result" -eq 2
       - name: Verify ZIP updates, corpus migration and rollback
         run: |
           /bin/bash tests/macos-update.sh

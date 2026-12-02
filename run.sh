@@ -9,6 +9,7 @@ usage() {
     cat <<'HELP'
 Fortinet Docs Downloader for macOS
   ./run.sh [download|inventory|check] <Fortinet product or Solution Hub URL>
+  ./run.sh inventory all
   ./run.sh hubs
   ./run.sh ordering-guides [inventory|check|download]
   ./run.sh kb categories
@@ -64,6 +65,10 @@ dispatch() (
     if [[ $mode == doctor ]]; then banner; exec /bin/bash "$ROOT/install.sh"; fi
 
     begin_run || return 1
+    if [[ $mode == inventory && $url == all ]]; then
+        run_js docs-index inventory-all "$RUNTIME"
+        return $?
+    fi
     if [[ $mode == docs ]]; then
         case "$2" in
             products|status) [[ $# == 2 ]] || { usage >&2; return 2; } ;;
@@ -96,7 +101,7 @@ fi
 
 banner
 while true; do
-    printf '\n  1. Download PDFs\n  2. Inventory documents\n  3. Check for changes\n  4. Doctor\n  5. Exit\nSelect an option: '
+    printf '\n  1. Download PDFs\n  2. Inventory documents\n  3. Check for changes\n  4. Doctor\n  5. Exit\n  6. Inventory all products in the Fortinet catalogue\nSelect an option: '
     IFS= read -r choice || exit 0
     case "$choice" in
         1) mode=download ;;
@@ -104,6 +109,7 @@ while true; do
         3) mode=check ;;
         4) dispatch doctor; continue ;;
         5) exit 0 ;;
+        6) dispatch inventory all; continue ;;
         *) continue ;;
     esac
     printf 'Fortinet product or Solution Hub URL: '

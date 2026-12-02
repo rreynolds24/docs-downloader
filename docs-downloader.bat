@@ -2,7 +2,12 @@
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
-set "APP_VERSION=0.0.20"
+set "APP_VERSION="
+set /p APP_VERSION=<"%~dp0VERSION"
+if not defined APP_VERSION (
+  echo [FAIL] Could not read the application VERSION.
+  exit /b 1
+)
 set "BASE_URL=https://docs.fortinet.com"
 set "RUNTIME=%~dp0runtime"
 set "TEMP_DIR=%RUNTIME%\temp"
@@ -30,6 +35,13 @@ if not exist "%CATALOGUE%" type nul > "%CATALOGUE%"
 if /i "%~1"=="doctor" goto :doctor
 if /i "%~1"=="selftest" goto :selftest
 if /i "%~1"=="inventory" (
+  if /i "%~2"=="all" (
+    if not "%~3"=="" (
+      echo Usage: run.bat inventory all
+      exit /b 2
+    )
+    goto :inventory_all
+  )
   set "MODE=inventory"
   set "TARGET_URL=%~2"
   goto :dispatch
@@ -59,6 +71,7 @@ echo   2. Inventory product or solution resources
 echo   3. Check for new or changed document versions
 echo   4. Doctor / environment check
 echo   5. Exit
+echo   6. Inventory all products in the Fortinet catalogue
 echo.
 set /p "CHOICE=Select an option: "
 if "%CHOICE%"=="1" (
@@ -78,7 +91,12 @@ if "%CHOICE%"=="3" (
 )
 if "%CHOICE%"=="4" goto :doctor_menu
 if "%CHOICE%"=="5" exit /b 0
+if "%CHOICE%"=="6" goto :inventory_all
 goto :menu
+
+:inventory_all
+cscript.exe //nologo "%~dp0scripts\docs-index.js" inventory-all "%RUNTIME%"
+exit /b %errorlevel%
 
 :prompt_url
 echo.
